@@ -1,0 +1,36 @@
+{
+  "name": "linux-teams-wrapper",
+  "version": "0.1.0",
+  "description": "Multi-account Microsoft Teams wrapper for Linux with a native-style account switcher",
+  "main": "src/main.js",
+  "author": "Jariah",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "make-icon": "node scripts/make-icon.js",
+    "dist": "electron-builder",
+    "dist:dir": "electron-builder --dir"
+  },
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.0.0"
+  },
+  "build": {
+    "appId": "io.github.jariah.linux-teams-wrapper",
+    "productName": "Teams (Linux)",
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "accounts.json"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Network",
+      "icon": "assets/icon.png",
+      "synopsis": "Multi-account Microsoft Teams for Linux"
+    }
+  }
+}

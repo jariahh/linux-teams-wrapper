@@ -1,0 +1,8 @@
+{
+  "_comment": "Edit the accounts below. Each account gets a fully isolated login session (its own cookies/storage) keyed by `id`. `color` drives the rail avatar. Restart the app after editing. A user-editable copy is also written to the app's userData dir on first run.",
+  "accounts": [
+    { "id": "account-1", "name": "Account 1", "color": "#6264A7", "url": "https://teams.cloud.microsoft/" },
+    { "id": "account-2", "name": "Account 2", "color": "#0F7B6C", "url": "https://teams.cloud.microsoft/" },
+    { "id": "account-3", "name": "Account 3", "color": "#C4314B", "url": "https://teams.cloud.microsoft/" }
+  ]
+}
