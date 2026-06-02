@@ -3,7 +3,10 @@
   "version": "0.1.0",
   "description": "Multi-account Microsoft Teams wrapper for Linux with a native-style account switcher",
   "main": "src/main.js",
-  "author": "Jariah",
+  "author": {
+    "name": "Jariah",
+    "email": "jariahh@users.noreply.github.com"
+  },
   "license": "MIT",
   "scripts": {
     "start": "electron .",
