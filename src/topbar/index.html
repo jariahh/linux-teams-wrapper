@@ -25,17 +25,16 @@
 
     #accts { display: flex; align-items: center; gap: 4px; padding: 0 8px 0 8px; height: 100%; }
 
-    .acct {
-      display: flex; align-items: center; gap: 7px;
-      height: 34px; padding: 0 10px 0 2px;
+    /* Single button that opens the account dropdown. */
+    .account {
+      display: flex; align-items: center; gap: 8px;
+      height: 34px; padding: 0 8px 0 2px;
       border: none; border-radius: 17px;
-      background: transparent; color: #c8c8d0;
-      cursor: pointer; max-width: 180px;
-      transition: background .12s ease, color .12s ease;
+      background: transparent; color: #e8e8ee;
+      cursor: pointer; max-width: 240px;
+      transition: background .12s ease;
     }
-    .acct:hover { background: #26262c; }
-    .acct.active { background: #2f2f37; color: #fff; }
-    .acct.solo { padding-right: 2px; } /* avatar-only, no label */
+    .account:hover { background: #2c2c33; }
     .avatar {
       position: relative; flex: none;
       width: 30px; height: 30px; border-radius: 50%;
@@ -44,11 +43,12 @@
       display: flex; align-items: center; justify-content: center;
       pointer-events: none;
     }
-    .acct.active .avatar { box-shadow: 0 0 0 2px #2f2f37, 0 0 0 3px #fff; }
-    .org {
-      font-size: 12px; pointer-events: none;
-      max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    .label {
+      font-size: 13px; font-weight: 500; pointer-events: none;
+      max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+    .chev { flex: none; pointer-events: none; color: #b8b8c0; display: flex; }
+    .chev svg { width: 12px; height: 12px; display: block; }
     .badge {
       position: absolute; top: -4px; right: -4px;
       min-width: 16px; height: 16px; padding: 0 4px;
@@ -83,7 +83,18 @@
   </style>
 </head>
 <body>
-  <div id="accts"></div>
+  <div id="accts">
+    <button class="account" id="accountBtn" title="Switch account">
+      <span class="avatar" id="acctAvatar">
+        <span id="acctInitials">··</span>
+        <span class="badge" id="acctBadge"></span>
+      </span>
+      <span class="label" id="acctLabel">Loading…</span>
+      <span class="chev" id="acctChev"></span>
+    </button>
+    <button class="tool" id="reload" title="Reload active account">↻</button>
+    <button class="tool" id="startup"></button>
+  </div>
   <div class="spacer"></div>
   <div id="winctl">
     <button class="wc" id="min" title="Minimize" aria-label="Minimize"></button>

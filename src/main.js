@@ -10,6 +10,7 @@ const {
   Menu,
   Tray,
   nativeImage,
+  dialog,
   ipcMain,
   shell,
   session,
@@ -608,13 +609,11 @@ function createWindow() {
 }
 
 // IPC from the top bar
-ipcMain.on('switch-account', (_e, id) => setActive(id));
+ipcMain.on('open-account-menu', (_e, pos) => popupAccountMenu(pos));
 ipcMain.on('reload-active', () => {
   const entry = views.get(activeId);
   if (entry) entry.view.webContents.reload();
 });
-ipcMain.on('add-account', () => addAccount());
-ipcMain.on('remove-account', (_e, id) => removeAccount(id));
 ipcMain.on('window:minimize', () => win && win.minimize());
 ipcMain.on('window:toggle-maximize', () => {
   if (!win) return;
@@ -662,6 +661,54 @@ function removeAccount(id) {
   saveAccounts();
   sendAccounts();
   refreshBadges();
+}
+
+// The account switcher dropdown, popped under the top-bar button.
+function popupAccountMenu(pos) {
+  const items = accounts.map((a) => {
+    const entry = views.get(a.id);
+    const unread = entry ? entry.unread || 0 : 0;
+    const org = a.email ? (a.email.split('@')[1] || '').split('.')[0] : '';
+    const name = a.displayName || a.name;
+    let label = name;
+    if (org && org !== name) label += `  ·  ${org}`;
+    if (unread) label += `   (${unread > 99 ? '99+' : unread})`;
+    return { label, type: 'radio', checked: a.id === activeId, click: () => setActive(a.id) };
+  });
+
+  items.push({ type: 'separator' });
+  items.push({ label: 'Add account', click: addAccount });
+  if (accounts.length) {
+    items.push({
+      label: 'Remove account',
+      submenu: accounts.map((a) => ({
+        label: a.displayName || a.name,
+        click: () => confirmRemoveAccount(a.id),
+      })),
+    });
+  }
+
+  const menu = Menu.buildFromTemplate(items);
+  const opts = { window: win };
+  if (pos && Number.isFinite(pos.x) && Number.isFinite(pos.y)) {
+    opts.x = Math.round(pos.x);
+    opts.y = Math.round(pos.y);
+  }
+  menu.popup(opts);
+}
+
+function confirmRemoveAccount(id) {
+  const a = accounts.find((x) => x.id === id);
+  if (!a) return;
+  const choice = dialog.showMessageBoxSync(win, {
+    type: 'question',
+    buttons: ['Cancel', 'Remove'],
+    defaultId: 0,
+    cancelId: 0,
+    message: `Remove "${a.displayName || a.name}" from the switcher?`,
+    detail: 'The saved login session stays on disk.',
+  });
+  if (choice === 1) removeAccount(id);
 }
 
 // Single-instance lock: relaunching focuses the existing window.
