@@ -181,6 +181,8 @@ let win = null;            // BaseWindow
 let topbar = null;         // WebContentsView (the titlebar: switcher + window controls)
 let tray = null;           // system tray icon
 let isQuitting = false;    // true => let the window actually close (vs hide to tray)
+let updater = null;        // electron-updater autoUpdater (packaged builds only)
+let updateReady = false;   // a new version has downloaded and is pending restart
 const views = new Map();   // id -> { account, view, unread, timer }
 let activeId = null;
 let accounts = [];         // persisted source of truth (see loadAccounts)
@@ -505,8 +507,38 @@ function updateTrayMenu() {
       },
     },
     { type: 'separator' },
+    ...(updater
+      ? [
+          updateReady
+            ? { label: 'Restart to update', click: () => { isQuitting = true; updater.quitAndInstall(); } }
+            : { label: 'Check for updates', click: () => updater.checkForUpdates().catch(() => {}) },
+          { type: 'separator' },
+        ]
+      : []),
     { label: 'Quit', click: () => { isQuitting = true; app.quit(); } },
   ]));
+}
+
+// Auto-update (Linux: electron-updater, AppImage only). No-op in dev.
+function initUpdater() {
+  if (!app.isPackaged) return;
+  try {
+    ({ autoUpdater: updater } = require('electron-updater'));
+  } catch (err) {
+    console.error('electron-updater unavailable:', err.message);
+    updater = null;
+    return;
+  }
+  updater.autoDownload = true;
+  updater.on('update-downloaded', () => {
+    updateReady = true;
+    updateTrayMenu();
+  });
+  updater.on('error', (err) => console.error('updater error:', err && err.message));
+  updater.checkForUpdates().catch(() => {});
+  // Re-check every 6 hours while running.
+  setInterval(() => updater.checkForUpdates().catch(() => {}), 6 * 60 * 60 * 1000);
+  updateTrayMenu();
 }
 
 function buildTray() {
@@ -655,6 +687,7 @@ if (!gotLock) {
     applyAutostart();
     saveSettings();
     createWindow();
+    initUpdater();
     app.on('activate', () => {
       if (BaseWindow.getAllWindows().length === 0) createWindow();
     });
