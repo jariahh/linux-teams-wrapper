@@ -28,7 +28,8 @@
       {
         "provider": "github",
         "owner": "jariahh",
-        "repo": "linux-teams-wrapper"
+        "repo": "linux-teams-wrapper",
+        "releaseType": "release"
       }
     ],
     "files": [

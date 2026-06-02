@@ -80,12 +80,12 @@ Sign into each account once — sessions persist between launches.
 
 Grab the latest build from the [Releases](https://github.com/jariahh/linux-teams-wrapper/releases) page:
 
-- **AppImage** (recommended) — `chmod +x Teams*.AppImage && ./Teams*.AppImage`.
+- **AppImage** (recommended) — `chmod +x linux-teams-wrapper-*.AppImage && ./linux-teams-wrapper-*.AppImage`.
   This build **auto-updates**: it checks GitHub on launch (and every 6 h),
   downloads new versions in the background, and applies them on next restart.
   You can also trigger a check from the tray menu.
-- **.deb** — `sudo apt install ./Teams*.deb`. Convenient for apt-managed systems,
-  but it does **not** self-update (re-download to upgrade).
+- **.deb** — `sudo apt install ./linux-teams-wrapper_*.deb`. Convenient for
+  apt-managed systems, but it does **not** self-update (re-download to upgrade).
 
 ## Build a distributable
 
