@@ -112,9 +112,9 @@ npm version patch       # 0.1.0 -> 0.1.1, commits + tags v0.1.1
 git push --follow-tags
 ```
 
-For the very first release, the version already matches `package.json`, so just
-tag it: `git tag v0.1.0 && git push origin v0.1.0`. Auto-update kicks in for the
-*next* release after one is installed from a published build.
+Auto-update kicks in for the *next* release after one is installed from a
+published build. **Full details — CI steps, client update behaviour, version
+rules, and troubleshooting — are in [`docs/RELEASING.md`](./docs/RELEASING.md).**
 
 ## Notes / limitations
 
@@ -126,3 +126,7 @@ tag it: `git tag v0.1.0 && git push origin v0.1.0`. Auto-update kicks in for the
   desktops show it out of the box; **GNOME** needs the *AppIndicator and
   KStatusNotifier Support* extension. Without a visible tray, use **Start on
   login** but leave **Start hidden** off so the window always appears.
+
+## License
+
+[MIT](./LICENSE) © Jariah Holsapple
