@@ -32,6 +32,10 @@ correct behaviour.
 - **System tray** — closing the window hides it to the tray (it keeps running for
   notifications); quit from the tray menu. The tray also toggles **Start on login**
   and **Start hidden in tray**.
+- **"Default Teams app" deep links** — registers the `msteams:` URL scheme, so
+  clicking **Join** in an Outlook/calendar alert opens the meeting *here*. A
+  themed chooser asks which account to join as, then loads the meeting's
+  pre-join screen on that account. (See [Default Teams app](#default-teams-app-deep-links).)
 - **Fully isolated sessions** — each account has its own cookies/storage
   (`persist:<id>` partition); logins never collide.
 - **Auth-aware link handling** — Microsoft SSO/Office popups stay in-app; real
@@ -86,6 +90,31 @@ Grab the latest build from the [Releases](https://github.com/jariahh/linux-teams
   You can also trigger a check from the tray menu.
 - **.deb** — `sudo apt install ./linux-teams-wrapper_*.deb`. Convenient for
   apt-managed systems, but it does **not** self-update (re-download to upgrade).
+
+## Default Teams app (deep links)
+
+Make "Join" links from Outlook/calendar alerts open in this app. The app handles
+the `msteams:` URL scheme; the browser's Teams launcher invokes it, and the OS
+hands it to us. Ensure your `.desktop` launcher declares the scheme and is set as
+the default handler:
+
+```ini
+# ~/.local/share/applications/teams-linux-wrapper.desktop
+Exec="/path/to/Teams-Linux.AppImage" %u
+MimeType=x-scheme-handler/msteams;
+```
+
+```bash
+update-desktop-database ~/.local/share/applications
+xdg-mime default teams-linux-wrapper.desktop x-scheme-handler/msteams
+# verify:
+xdg-mime query default x-scheme-handler/msteams   # -> teams-linux-wrapper.desktop
+```
+
+When a meeting link arrives, a chooser asks **which account** to join as (meeting
+links aren't account-specific), then that account loads the meeting's pre-join
+screen. Notes: the reliable form is the `https://teams.microsoft.com/l/meetup-join/…`
+/ `…/meet/…` link translated to the web join route — the app does this internally.
 
 ## Build a distributable
 
