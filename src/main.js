@@ -10,7 +10,6 @@ const {
   Menu,
   Tray,
   nativeImage,
-  dialog,
   ipcMain,
   shell,
   session,
@@ -184,9 +183,49 @@ let tray = null;           // system tray icon
 let isQuitting = false;    // true => let the window actually close (vs hide to tray)
 let updater = null;        // electron-updater autoUpdater (packaged builds only)
 let updateReady = false;   // a new version has downloaded and is pending restart
+let overlay = null;        // WebContentsView for in-app modals (chooser/confirm)
+let overlayReady = false;  // modal page finished loading
+let modalVisible = false;
+let modalResolve = null;   // resolver for the in-flight showModal() promise
 const views = new Map();   // id -> { account, view, unread, timer }
 let activeId = null;
 let accounts = [];         // persisted source of truth (see loadAccounts)
+
+function initials(name) {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return '?';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+
+// Themed in-app modal overlay (replaces the native dialogs). Returns a Promise
+// that resolves to the chosen option id, or '__cancel__'.
+function showModal(config) {
+  return new Promise((resolve) => {
+    if (!overlay || !win) { resolve('__cancel__'); return; }
+    modalResolve = resolve;
+    modalVisible = true;
+    // Re-stack to the top (accounts added later sit above the overlay otherwise).
+    win.contentView.removeChildView(overlay);
+    win.contentView.addChildView(overlay);
+    overlay.setVisible(true);
+    layout();
+    const send = () => {
+      overlay.webContents.send('modal:show', config);
+      overlay.webContents.focus();
+    };
+    if (overlayReady) send();
+    else overlay.webContents.once('did-finish-load', send);
+  });
+}
+
+ipcMain.on('modal:choose', (_e, id) => {
+  modalVisible = false;
+  if (overlay) overlay.setVisible(false);
+  const r = modalResolve;
+  modalResolve = null;
+  if (r) r(id);
+});
 
 // ---------------------------------------------------------------------------
 // Screen-share picker (Teams calls navigator.mediaDevices.getDisplayMedia)
@@ -296,6 +335,7 @@ function layout() {
   if (!win) return;
   const { width, height } = win.getContentBounds();
   if (topbar) topbar.setBounds({ x: 0, y: 0, width, height: TOPBAR_HEIGHT });
+  if (overlay && modalVisible) overlay.setBounds({ x: 0, y: 0, width, height });
   for (const [id, entry] of views) {
     const active = id === activeId;
     entry.view.setVisible(active);
@@ -598,14 +638,38 @@ function createWindow() {
   for (const account of accounts) createAccountView(account);
   if (accounts.length) setActive(accounts[0].id);
 
-  const sendMax = () => topbar && topbar.webContents.send('maximized', win.isMaximized());
-  win.on('maximize', sendMax);
-  win.on('unmaximize', sendMax);
+  // Full-window overlay for themed modals; sits on top, hidden until needed.
+  overlay = new WebContentsView({
+    webPreferences: {
+      preload: path.join(__dirname, 'modal', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+    },
+  });
+  overlay.setBackgroundColor('#00000000'); // transparent so the backdrop dims the app
+  win.contentView.addChildView(overlay);
+  overlay.webContents.on('did-finish-load', () => { overlayReady = true; });
+  overlay.webContents.loadFile(path.join(__dirname, 'modal', 'index.html'));
+  overlay.setVisible(false);
+
+  // Re-layout on every window size change. Maximize/unmaximize/fullscreen don't
+  // reliably emit 'resize' on Linux WMs, so bind them explicitly; the deferred
+  // pass catches WMs that report final bounds a frame late.
+  const onBoundsChange = () => {
+    layout();
+    setTimeout(layout, 30);
+    if (topbar) topbar.webContents.send('maximized', win.isMaximized());
+  };
+  win.on('resize', layout);
+  win.on('maximize', onBoundsChange);
+  win.on('unmaximize', onBoundsChange);
+  win.on('restore', onBoundsChange);
+  win.on('enter-full-screen', onBoundsChange);
+  win.on('leave-full-screen', onBoundsChange);
 
   buildTray();
 
   layout();
-  win.on('resize', layout);
 }
 
 // IPC from the top bar
@@ -697,18 +761,81 @@ function popupAccountMenu(pos) {
   menu.popup(opts);
 }
 
-function confirmRemoveAccount(id) {
+async function confirmRemoveAccount(id) {
   const a = accounts.find((x) => x.id === id);
   if (!a) return;
-  const choice = dialog.showMessageBoxSync(win, {
-    type: 'question',
-    buttons: ['Cancel', 'Remove'],
-    defaultId: 0,
-    cancelId: 0,
-    message: `Remove "${a.displayName || a.name}" from the switcher?`,
-    detail: 'The saved login session stays on disk.',
+  const choice = await showModal({
+    kind: 'confirm',
+    title: `Remove "${a.displayName || a.name}"?`,
+    detail: 'This removes the account from the switcher. The saved login session stays on disk.',
+    confirmLabel: 'Remove',
+    danger: true,
+    cancelLabel: 'Cancel',
   });
-  if (choice === 1) removeAccount(id);
+  if (choice === 'confirm') removeAccount(id);
+}
+
+// ---------------------------------------------------------------------------
+// Meeting deep links ("default Teams app")
+// A "Join" in a calendar/Outlook alert reaches us via the msteams: scheme
+// (the browser's Teams launcher page invokes it). We translate the meeting
+// path to the web client's join route and open it on a chosen account.
+// ---------------------------------------------------------------------------
+const MEETING_PATH_RX = /^\/(l\/meetup-join|meet|l\/meeting)\b/i;
+
+function meetingJoinUrl(raw) {
+  if (!raw) return null;
+  const m = /^(?:msteams|https?):(?:\/\/)?(.*)$/i.exec(String(raw).trim());
+  if (!m) return null;
+  let rest = m[1].replace(/^teams\.(?:microsoft|live)\.com/i, '');
+  if (!rest.startsWith('/')) rest = '/' + rest;
+  if (!MEETING_PATH_RX.test(rest)) return null; // only meeting links for now
+  return 'https://teams.microsoft.com/v2/?meetingjoin=true#' + rest;
+}
+
+function deepLinkFromArgv(argv) {
+  return (argv || []).find((a) =>
+    /^msteams:/i.test(a) ||
+    /^https?:\/\/teams\.(?:microsoft|live)\.com\/(?:l\/meetup-join|meet|l\/meeting)\b/i.test(a)
+  ) || null;
+}
+
+function joinOnAccount(id, joinUrl) {
+  const entry = views.get(id);
+  if (!entry) return;
+  setActive(id);
+  if (win) { win.show(); win.focus(); }
+  const wc = entry.view.webContents;
+  const go = () => wc.loadURL(joinUrl).catch(() => {});
+  // Don't navigate mid-load (cold start) — that leaves a white view. Wait for
+  // the current load to settle, then route to the meeting.
+  if (wc.isLoadingMainFrame()) wc.once('did-stop-loading', () => setTimeout(go, 400));
+  else go();
+}
+
+async function handleDeepLink(raw) {
+  const joinUrl = meetingJoinUrl(raw);
+  if (!joinUrl) return;
+  if (win) { win.show(); win.focus(); }
+  if (accounts.length === 0) return;
+  if (accounts.length === 1) { joinOnAccount(accounts[0].id, joinUrl); return; }
+
+  // Always ask which account to join as (themed modal).
+  const options = accounts.map((a) => ({
+    id: a.id,
+    label: a.displayName || a.name,
+    sublabel: a.email || '',
+    color: a.color || '#6264A7',
+    initials: initials(a.displayName || a.name),
+  }));
+  const choice = await showModal({
+    kind: 'choose',
+    title: 'Join this Teams meeting as',
+    detail: 'Choose which account should open the meeting.',
+    options,
+    cancelLabel: 'Cancel',
+  });
+  if (choice && choice !== '__cancel__' && views.has(choice)) joinOnAccount(choice, joinUrl);
 }
 
 // Single-instance lock: relaunching focuses the existing window.
@@ -716,24 +843,29 @@ const gotLock = app.requestSingleInstanceLock();
 if (!gotLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_e, argv) => {
     if (win) {
       if (!win.isVisible()) win.show();
       if (win.isMinimized()) win.restore();
       win.focus();
     }
+    const link = deepLinkFromArgv(argv);
+    if (link) handleDeepLink(link);
   });
 
   app.on('before-quit', () => { isQuitting = true; });
 
   app.whenReady().then(() => {
     Menu.setApplicationMenu(null); // no Electron file menu / accelerators
+    app.setAsDefaultProtocolClient('msteams'); // be the "Join in Teams" handler
     settings = loadSettings();
     if (typeof settings.autostart !== 'boolean') settings.autostart = true; // on by default
     if (typeof settings.startHidden !== 'boolean') settings.startHidden = false;
     applyAutostart();
     saveSettings();
     createWindow();
+    const coldLink = deepLinkFromArgv(process.argv);
+    if (coldLink) handleDeepLink(coldLink);
     initUpdater();
     app.on('activate', () => {
       if (BaseWindow.getAllWindows().length === 0) createWindow();

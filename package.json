@@ -1,6 +1,6 @@
 {
   "name": "linux-teams-wrapper",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Multi-account Microsoft Teams wrapper for Linux with a native-style account switcher",
   "main": "src/main.js",
   "author": {
